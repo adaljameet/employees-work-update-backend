@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { StoreUser, MongoUser } = require('../models/User');
+const { StoreUser } = require('../models/User');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecretjwtkey_production_grade_ems_2026_enterprise';
 
@@ -17,7 +17,7 @@ const authenticate = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
-    const user = StoreUser.findById(decoded.id) || StoreUser.findOne({ email: decoded.email });
+    const user = await StoreUser.findById(decoded.id) || await StoreUser.findOne({ email: decoded.email });
     if (!user) {
       return res.status(401).json({ success: false, message: 'User belonging to this token no longer exists' });
     }

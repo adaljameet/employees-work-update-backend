@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const apiRoutes = require('./routes/api');
+const { getDatabaseMode } = require('./utils/dbStore');
 
 const app = express();
 
@@ -22,7 +23,8 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'healthy',
     timestamp: new Date().toISOString(),
-    service: 'Employee Management System API v1'
+    service: 'Employee Management System API v1',
+    database: getDatabaseMode()
   });
 });
 

@@ -2,11 +2,15 @@ require('dotenv').config();
 const app = require('./app');
 const connectDB = require('./config/db');
 const seedDatabase = require('./utils/seed');
+const { migrateExistingData } = require('./utils/dbStore');
 
 const PORT = process.env.PORT || 5050;
 
 const startServer = async () => {
-  await connectDB();
+  const mongoConnected = await connectDB();
+  if (mongoConnected) {
+    await migrateExistingData();
+  }
   await seedDatabase();
 
   app.listen(PORT, () => {

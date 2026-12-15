@@ -5,7 +5,7 @@ const { validateDateParams, isDateInRange, extractLocalDateStr } = require('../u
 exports.getWorkCounts = async (req, res) => {
   try {
     const { fromDate, toDate, dateFrom, dateTo, date, employeeId } = req.query;
-    let counts = StoreWorkCount.find();
+    let counts = await StoreWorkCount.find();
 
     const dateValidation = validateDateParams(fromDate || dateFrom, toDate || dateTo);
     if (!dateValidation.valid) {
@@ -41,13 +41,13 @@ exports.getWorkCounts = async (req, res) => {
 exports.submitWorkCount = async (req, res) => {
   try {
     const { category, target, actualCompleted, description, date } = req.body;
-    const employee = StoreEmployee.findById(req.user.employeeId);
+    const employee = await StoreEmployee.findById(req.user.employeeId);
 
     const t = Number(target) || 0;
     const a = Number(actualCompleted) || 0;
     const achievementPercentage = t > 0 ? parseFloat(((a / t) * 100).toFixed(1)) : (a > 0 ? 100 : 0);
 
-    const count = StoreWorkCount.create({
+    const count = await StoreWorkCount.create({
       employee: req.user.employeeId,
       employeeName: employee ? `${employee.firstName} ${employee.lastName}` : '',
       date: date || new Date().toISOString().split('T')[0],
@@ -68,7 +68,7 @@ exports.submitWorkCount = async (req, res) => {
 exports.verifyWorkCount = async (req, res) => {
   try {
     const { status } = req.body;
-    const count = StoreWorkCount.findByIdAndUpdate(req.params.id, {
+    const count = await StoreWorkCount.findByIdAndUpdate(req.params.id, {
       verificationStatus: status,
       verifiedBy: req.user.email
     });
@@ -80,7 +80,7 @@ exports.verifyWorkCount = async (req, res) => {
 
 exports.getCategories = async (req, res) => {
   try {
-    const categories = StoreWorkCategory.find();
+    const categories = await StoreWorkCategory.find();
     res.json({ success: true, count: categories.length, data: categories });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

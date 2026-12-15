@@ -8,7 +8,7 @@ const { validateDateParams, isDateInRange, extractLocalDateStr } = require('../u
 exports.getTasks = async (req, res) => {
   try {
     const { status, priority, date, search, category, employeeId, fromDate, toDate, dateFrom, dateTo } = req.query;
-    let tasks = StoreTask.find();
+    let tasks = await StoreTask.find();
 
     const dateValidation = validateDateParams(fromDate || dateFrom, toDate || dateTo);
     if (!dateValidation.valid) {
@@ -111,7 +111,7 @@ exports.createTask = async (req, res) => {
       if (!empId) {
         return res.status(400).json({ success: false, message: 'User does not have an associated employee profile' });
       }
-      const emp = StoreEmployee.findById(empId);
+      const emp = await StoreEmployee.findById(empId);
       assignedEmployees = [empId];
       const fullName = emp ? `${emp.firstName} ${emp.lastName}`.trim() : (req.user.username || 'Self');
       assignedEmployeeNames = [fullName];
@@ -128,10 +128,10 @@ exports.createTask = async (req, res) => {
           ? req.body.assignedEmployeeNames
           : [req.body.assignedEmployeeNames];
       } else if (assignedEmployees.length > 0) {
-        assignedEmployeeNames = assignedEmployees.map(id => {
-          const emp = StoreEmployee.findById(id);
+        assignedEmployeeNames = await Promise.all(assignedEmployees.map(async id => {
+          const emp = await StoreEmployee.findById(id);
           return emp ? `${emp.firstName} ${emp.lastName}`.trim() : 'Employee';
-        });
+        }));
       }
     }
 
@@ -146,7 +146,7 @@ exports.createTask = async (req, res) => {
     const taskId = 'TSK-' + Math.floor(1000 + Math.random() * 9000);
     const nowIso = new Date().toISOString();
 
-    const task = StoreTask.create({
+    const task = await StoreTask.create({
       taskId,
       title: title.trim(),
       description: additionalNotes && additionalNotes.trim()
@@ -169,7 +169,7 @@ exports.createTask = async (req, res) => {
       updatedAt: nowIso
     });
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'CREATE_TASK',
       performedBy: req.user.username || req.user.email,
       role: req.user.role,
@@ -186,7 +186,7 @@ exports.createTask = async (req, res) => {
 
 exports.updateTask = async (req, res) => {
   try {
-    const task = StoreTask.findByIdAndUpdate(req.params.id, req.body);
+    const task = await StoreTask.findByIdAndUpdate(req.params.id, req.body);
     res.json({ success: true, data: task });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -197,7 +197,7 @@ exports.updateTask = async (req, res) => {
 exports.getWorkUpdates = async (req, res) => {
   try {
     const { fromDate, toDate, dateFrom, dateTo, date } = req.query;
-    let updates = StoreWorkUpdate.find();
+    let updates = await StoreWorkUpdate.find();
 
     const dateValidation = validateDateParams(fromDate || dateFrom, toDate || dateTo);
     if (!dateValidation.valid) {
@@ -224,7 +224,7 @@ exports.getWorkUpdates = async (req, res) => {
     }
 
     // Dynamic resolution of registered employee names from StoreEmployee
-    const employees = StoreEmployee.find();
+    const employees = await StoreEmployee.find();
     const empMap = new Map();
     employees.forEach(e => {
       empMap.set(e._id.toString(), e);
@@ -262,13 +262,13 @@ exports.submitWorkUpdate = async (req, res) => {
     let employeeId = req.user.employeeId;
     let employeeName = '';
     if (employeeId) {
-      const emp = StoreEmployee.findById(employeeId);
+      const emp = await StoreEmployee.findById(employeeId);
       if (emp) {
         employeeName = `${emp.firstName} ${emp.lastName}`;
       }
     } else if (req.body.employee) {
       employeeId = req.body.employee;
-      const emp = StoreEmployee.findById(employeeId);
+      const emp = await StoreEmployee.findById(employeeId);
       if (emp) employeeName = `${emp.firstName} ${emp.lastName}`;
     }
 
@@ -290,7 +290,7 @@ exports.submitWorkUpdate = async (req, res) => {
     const finalTitle = workTitle || (completedTasks ? (completedTasks.length > 50 ? completedTasks.substring(0, 47) + '...' : completedTasks) : 'Daily Work Activity');
     const finalDesc = workDescription || (completedTasks ? `Completed: ${completedTasks}` : 'Daily work log completed.');
 
-    const update = StoreWorkUpdate.create({
+    const update = await StoreWorkUpdate.create({
       employee: employeeId,
       employeeName: employeeName || req.body.employeeName || req.user.username || 'Employee',
       date: date || new Date().toISOString().split('T')[0],
@@ -308,7 +308,7 @@ exports.submitWorkUpdate = async (req, res) => {
       workStatus: 'Pending Review'
     });
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'WORK_UPDATE_SUBMITTED',
       performedBy: req.user.username || req.user.email,
       role: req.user.role,
@@ -326,7 +326,7 @@ exports.submitWorkUpdate = async (req, res) => {
 exports.reviewWorkUpdate = async (req, res) => {
   try {
     const { status, remarks } = req.body;
-    const update = StoreWorkUpdate.findByIdAndUpdate(req.params.id, {
+    const update = await StoreWorkUpdate.findByIdAndUpdate(req.params.id, {
       workStatus: status,
       remarks,
       reviewedBy: req.user.username || req.user.email
@@ -339,7 +339,7 @@ exports.reviewWorkUpdate = async (req, res) => {
 
 exports.updateWorkUpdate = async (req, res) => {
   try {
-    const existing = StoreWorkUpdate.findById(req.params.id);
+    const existing = await StoreWorkUpdate.findById(req.params.id);
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Work update not found' });
     }
@@ -350,7 +350,7 @@ exports.updateWorkUpdate = async (req, res) => {
 
     const { workTitle, workDescription, completedTasks, pendingTasks, challenges, notes, timeSpent, relatedTask, taskTitle } = req.body;
 
-    const updated = StoreWorkUpdate.findByIdAndUpdate(req.params.id, {
+    const updated = await StoreWorkUpdate.findByIdAndUpdate(req.params.id, {
       ...(workTitle && { workTitle: workTitle.trim() }),
       ...(workDescription && { workDescription: workDescription.trim() }),
       ...(completedTasks !== undefined && { completedTasks }),
@@ -370,7 +370,7 @@ exports.updateWorkUpdate = async (req, res) => {
 
 exports.deleteWorkUpdate = async (req, res) => {
   try {
-    const existing = StoreWorkUpdate.findById(req.params.id);
+    const existing = await StoreWorkUpdate.findById(req.params.id);
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Work update not found' });
     }
@@ -379,7 +379,7 @@ exports.deleteWorkUpdate = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Not authorized to delete this work update' });
     }
 
-    StoreWorkUpdate.findByIdAndDelete(req.params.id);
+    await StoreWorkUpdate.findByIdAndDelete(req.params.id);
     res.json({ success: true, message: 'Work update deleted successfully' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -390,7 +390,7 @@ exports.deleteWorkUpdate = async (req, res) => {
 exports.getSchedules = async (req, res) => {
   try {
     const { fromDate, toDate, dateFrom, dateTo, date } = req.query;
-    let schedules = StoreSchedule.find();
+    let schedules = await StoreSchedule.find();
 
     const dateValidation = validateDateParams(fromDate || dateFrom, toDate || dateTo);
     if (!dateValidation.valid) {
@@ -444,7 +444,7 @@ exports.createSchedule = async (req, res) => {
     if (req.user.role === 'Employee') {
       // Security: For Employee requests, always lock to the authenticated Employee ID
       targetEmployeeId = req.user.employeeId;
-      const emp = StoreEmployee.findById(targetEmployeeId);
+      const emp = await StoreEmployee.findById(targetEmployeeId);
       if (!emp) {
         return res.status(400).json({ success: false, message: 'Authenticated employee profile not found' });
       }
@@ -454,14 +454,14 @@ exports.createSchedule = async (req, res) => {
       if (!targetEmployeeId) {
         return res.status(400).json({ success: false, message: 'Please select an employee to assign this schedule' });
       }
-      const emp = StoreEmployee.findById(targetEmployeeId);
+      const emp = await StoreEmployee.findById(targetEmployeeId);
       if (!emp) {
         return res.status(404).json({ success: false, message: 'Selected employee not found' });
       }
       employeeName = `${emp.firstName} ${emp.lastName}`;
     }
 
-    const schedule = StoreSchedule.create({
+    const schedule = await StoreSchedule.create({
       title,
       description: description || '',
       employee: targetEmployeeId,
@@ -476,7 +476,7 @@ exports.createSchedule = async (req, res) => {
       reminder: !!reminder
     });
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'SCHEDULE_PUBLISHED',
       performedBy: req.user.username || req.user.email,
       role: req.user.role,
@@ -498,7 +498,7 @@ exports.createSchedule = async (req, res) => {
 
 exports.updateSchedule = async (req, res) => {
   try {
-    const existing = StoreSchedule.findById(req.params.id);
+    const existing = await StoreSchedule.findById(req.params.id);
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Schedule not found' });
     }
@@ -513,7 +513,7 @@ exports.updateSchedule = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Description is required' });
     }
 
-    const updated = StoreSchedule.findByIdAndUpdate(req.params.id, {
+    const updated = await StoreSchedule.findByIdAndUpdate(req.params.id, {
       ...(title && { title: title.trim() }),
       ...(description !== undefined && { description: description.trim() }),
       ...(date && { date }),
@@ -531,7 +531,7 @@ exports.updateSchedule = async (req, res) => {
 
 exports.deleteSchedule = async (req, res) => {
   try {
-    const existing = StoreSchedule.findById(req.params.id);
+    const existing = await StoreSchedule.findById(req.params.id);
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Schedule not found' });
     }
@@ -540,7 +540,7 @@ exports.deleteSchedule = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Not authorized to delete this schedule' });
     }
 
-    StoreSchedule.findByIdAndDelete(req.params.id);
+    await StoreSchedule.findByIdAndDelete(req.params.id);
     res.json({ success: true, message: 'Schedule deleted successfully' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

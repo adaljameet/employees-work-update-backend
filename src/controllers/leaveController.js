@@ -12,7 +12,7 @@ const DEFAULT_POLICIES = [
 exports.getLeaveRequests = async (req, res) => {
   try {
     const { fromDate, toDate, dateFrom, dateTo, status, employeeId } = req.query;
-    let leaves = StoreLeaveRequest.find();
+    let leaves = await StoreLeaveRequest.find();
 
     const dateValidation = validateDateParams(fromDate || dateFrom, toDate || dateTo);
     if (!dateValidation.valid) {
@@ -65,11 +65,11 @@ exports.applyLeave = async (req, res) => {
       });
     }
 
-    const employee = StoreEmployee.findById(req.user.employeeId);
+    const employee = await StoreEmployee.findById(req.user.employeeId);
 
     // Validate balance: Sick Leave and Emergency Leave follow quota limits; Unpaid Leave does not deduct from paid balances
     if (leaveType !== 'Unpaid Leave') {
-      const balanceRecord = StoreLeaveBalance.findOne({ employee: req.user.employeeId });
+      const balanceRecord = await StoreLeaveBalance.findOne({ employee: req.user.employeeId });
       if (balanceRecord) {
         const typeBal = (balanceRecord.balances || []).find(b => b.leaveType === leaveType);
         if (typeBal && typeBal.available < Number(totalDays)) {
@@ -81,7 +81,7 @@ exports.applyLeave = async (req, res) => {
       }
     }
 
-    const leave = StoreLeaveRequest.create({
+    const leave = await StoreLeaveRequest.create({
       employee: req.user.employeeId,
       employeeCode: employee ? employee.employeeCode : '',
       employeeName: employee ? `${employee.firstName} ${employee.lastName}` : (req.user.username || 'Employee'),
@@ -101,7 +101,7 @@ exports.applyLeave = async (req, res) => {
 
 exports.updateLeave = async (req, res) => {
   try {
-    const existing = StoreLeaveRequest.findById(req.params.id);
+    const existing = await StoreLeaveRequest.findById(req.params.id);
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Leave request not found' });
     }
@@ -115,7 +115,7 @@ exports.updateLeave = async (req, res) => {
       return res.status(400).json({ success: false, message: `Invalid leave type. Only ${ALLOWED_LEAVE_TYPES.join(', ')} are supported.` });
     }
 
-    const updated = StoreLeaveRequest.findByIdAndUpdate(req.params.id, {
+    const updated = await StoreLeaveRequest.findByIdAndUpdate(req.params.id, {
       ...(leaveType && { leaveType }),
       ...(startDate && { startDate }),
       ...(endDate && { endDate }),
@@ -131,7 +131,7 @@ exports.updateLeave = async (req, res) => {
 
 exports.deleteLeave = async (req, res) => {
   try {
-    const existing = StoreLeaveRequest.findById(req.params.id);
+    const existing = await StoreLeaveRequest.findById(req.params.id);
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Leave request not found' });
     }
@@ -142,7 +142,7 @@ exports.deleteLeave = async (req, res) => {
 
     // If leave was Approved, revert balance if needed
     if (existing.status === 'Approved' && existing.leaveType !== 'Unpaid Leave') {
-      const balanceRecord = StoreLeaveBalance.findOne({ employee: existing.employee });
+      const balanceRecord = await StoreLeaveBalance.findOne({ employee: existing.employee });
       if (balanceRecord) {
         let balances = balanceRecord.balances || [];
         balances = balances.map(b => {
@@ -153,11 +153,11 @@ exports.deleteLeave = async (req, res) => {
           }
           return b;
         });
-        StoreLeaveBalance.findByIdAndUpdate(balanceRecord._id, { balances });
+        await StoreLeaveBalance.findByIdAndUpdate(balanceRecord._id, { balances });
       }
     }
 
-    StoreLeaveRequest.findByIdAndDelete(req.params.id);
+    await StoreLeaveRequest.findByIdAndDelete(req.params.id);
     res.json({ success: true, message: 'Leave request deleted successfully' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -167,12 +167,12 @@ exports.deleteLeave = async (req, res) => {
 exports.updateLeaveStatus = async (req, res) => {
   try {
     const { status, rejectionReason } = req.body;
-    const leave = StoreLeaveRequest.findById(req.params.id);
+    const leave = await StoreLeaveRequest.findById(req.params.id);
     if (!leave) {
       return res.status(404).json({ success: false, message: 'Leave request not found' });
     }
 
-    const updated = StoreLeaveRequest.findByIdAndUpdate(req.params.id, {
+    const updated = await StoreLeaveRequest.findByIdAndUpdate(req.params.id, {
       status,
       rejectionReason,
       approvedBy: req.user.email || req.user.username
@@ -180,7 +180,7 @@ exports.updateLeaveStatus = async (req, res) => {
 
     // Deduct leave balance if approved
     if (status === 'Approved') {
-      const balanceRecord = StoreLeaveBalance.findOne({ employee: leave.employee });
+      const balanceRecord = await StoreLeaveBalance.findOne({ employee: leave.employee });
       if (balanceRecord) {
         let balances = balanceRecord.balances || [];
         let found = false;
@@ -209,11 +209,11 @@ exports.updateLeaveStatus = async (req, res) => {
           });
         }
 
-        StoreLeaveBalance.findByIdAndUpdate(balanceRecord._id, { balances });
+        await StoreLeaveBalance.findByIdAndUpdate(balanceRecord._id, { balances });
       }
     }
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'LEAVE_DECISION',
       performedBy: req.user.email || req.user.username,
       role: req.user.role,
@@ -229,12 +229,12 @@ exports.updateLeaveStatus = async (req, res) => {
 
 exports.getLeaveBalances = async (req, res) => {
   try {
-    let balances = StoreLeaveBalance.find();
+    let balances = await StoreLeaveBalance.find();
     if (req.user.role === 'Employee') {
       balances = balances.filter(b => b.employee === req.user.employeeId);
     }
 
-    const policies = StoreLeavePolicy.find().filter(p => ALLOWED_LEAVE_TYPES.includes(p.leaveType));
+    const policies = (await StoreLeavePolicy.find()).filter(p => ALLOWED_LEAVE_TYPES.includes(p.leaveType));
     const policyMap = {};
     DEFAULT_POLICIES.forEach(dp => { policyMap[dp.leaveType] = dp.daysPerYear; });
     policies.forEach(p => { policyMap[p.leaveType] = p.daysPerYear; });
@@ -278,19 +278,19 @@ exports.getLeaveBalances = async (req, res) => {
 
 exports.getLeavePolicies = async (req, res) => {
   try {
-    let policies = StoreLeavePolicy.find();
+    let policies = await StoreLeavePolicy.find();
 
     // Filter to only the 3 allowed leave policies
     policies = policies.filter(p => ALLOWED_LEAVE_TYPES.includes(p.leaveType));
 
     // Ensure defaults exist for all 3 categories
     const existingTypes = new Set(policies.map(p => p.leaveType));
-    DEFAULT_POLICIES.forEach(dp => {
+    for (const dp of DEFAULT_POLICIES) {
       if (!existingTypes.has(dp.leaveType)) {
-        const created = StoreLeavePolicy.create(dp);
+        const created = await StoreLeavePolicy.create(dp);
         policies.push(created);
       }
-    });
+    }
 
     res.json({ success: true, count: policies.length, data: policies });
   } catch (err) {
@@ -309,12 +309,12 @@ exports.updateLeaveQuotas = async (req, res) => {
       if (!ALLOWED_LEAVE_TYPES.includes(leaveType)) continue;
       const daysNum = Math.max(0, Number(days) || 0);
 
-      let policy = StoreLeavePolicy.findOne({ leaveType });
+      let policy = await StoreLeavePolicy.findOne({ leaveType });
       if (policy) {
-        StoreLeavePolicy.findByIdAndUpdate(policy._id, { daysPerYear: daysNum });
+        await StoreLeavePolicy.findByIdAndUpdate(policy._id, { daysPerYear: daysNum });
       } else {
         const def = DEFAULT_POLICIES.find(p => p.leaveType === leaveType);
-        StoreLeavePolicy.create({
+        await StoreLeavePolicy.create({
           leaveType,
           daysPerYear: daysNum,
           carryForwardMax: def ? def.carryForwardMax : 0,
@@ -324,8 +324,8 @@ exports.updateLeaveQuotas = async (req, res) => {
       }
 
       // Sync updated quota across all employees in StoreLeaveBalance
-      const allBalances = StoreLeaveBalance.find();
-      allBalances.forEach(bRecord => {
+      const allBalances = await StoreLeaveBalance.find();
+      for (const bRecord of allBalances) {
         let found = false;
         const updatedSubBalances = (bRecord.balances || [])
           .filter(b => ALLOWED_LEAVE_TYPES.includes(b.leaveType))
@@ -348,11 +348,11 @@ exports.updateLeaveQuotas = async (req, res) => {
           });
         }
 
-        StoreLeaveBalance.findByIdAndUpdate(bRecord._id, { balances: updatedSubBalances });
-      });
+        await StoreLeaveBalance.findByIdAndUpdate(bRecord._id, { balances: updatedSubBalances });
+      }
     }
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'UPDATE_LEAVE_QUOTAS',
       performedBy: req.user.username || req.user.email,
       role: 'Admin',
@@ -360,7 +360,7 @@ exports.updateLeaveQuotas = async (req, res) => {
       details: `Admin configured annual leave quotas: ${JSON.stringify(quotas)}`
     });
 
-    const updatedPolicies = StoreLeavePolicy.find().filter(p => ALLOWED_LEAVE_TYPES.includes(p.leaveType));
+    const updatedPolicies = (await StoreLeavePolicy.find()).filter(p => ALLOWED_LEAVE_TYPES.includes(p.leaveType));
     res.json({ success: true, message: 'Leave quotas updated and synced successfully across all employees', data: updatedPolicies });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

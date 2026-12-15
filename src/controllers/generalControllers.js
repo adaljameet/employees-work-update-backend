@@ -11,7 +11,7 @@ const { validateDateParams, isDateInRange } = require('../utils/dateUtils');
 const createCrudHandler = (store) => ({
   getAll: async (req, res) => {
     try {
-      const data = store.find();
+      const data = await store.find();
       res.json({ success: true, count: data.length, data });
     } catch (e) {
       res.status(500).json({ success: false, message: e.message });
@@ -19,7 +19,7 @@ const createCrudHandler = (store) => ({
   },
   create: async (req, res) => {
     try {
-      const item = store.create(req.body);
+      const item = await store.create(req.body);
       res.status(201).json({ success: true, data: item });
     } catch (e) {
       res.status(500).json({ success: false, message: e.message });
@@ -27,7 +27,7 @@ const createCrudHandler = (store) => ({
   },
   update: async (req, res) => {
     try {
-      const item = store.findByIdAndUpdate(req.params.id, req.body);
+      const item = await store.findByIdAndUpdate(req.params.id, req.body);
       res.json({ success: true, data: item });
     } catch (e) {
       res.status(500).json({ success: false, message: e.message });
@@ -35,7 +35,7 @@ const createCrudHandler = (store) => ({
   },
   delete: async (req, res) => {
     try {
-      const item = store.findByIdAndDelete(req.params.id);
+      const item = await store.findByIdAndDelete(req.params.id);
       res.json({ success: true, data: item });
     } catch (e) {
       res.status(500).json({ success: false, message: e.message });
@@ -57,7 +57,7 @@ module.exports = {
     getAll: async (req, res) => {
       try {
         const { fromDate, toDate, dateFrom, dateTo, search, module: mod } = req.query;
-        let logs = StoreAuditLog.find();
+        let logs = await StoreAuditLog.find();
 
         const dateValidation = validateDateParams(fromDate || dateFrom, toDate || dateTo);
         if (!dateValidation.valid) {
@@ -94,24 +94,24 @@ module.exports = {
   },
   settingCtrl: {
     get: async (req, res) => {
-      const settings = StoreSetting.findOne() || {};
+      const settings = await StoreSetting.findOne() || {};
       res.json({ success: true, data: settings });
     },
     update: async (req, res) => {
-      const existing = StoreSetting.findOne();
-      const updated = existing ? 
-        StoreSetting.findByIdAndUpdate(existing._id, req.body) :
-        StoreSetting.create(req.body);
+      const existing = await StoreSetting.findOne();
+      const updated = existing ?
+        await StoreSetting.findByIdAndUpdate(existing._id, req.body) :
+        await StoreSetting.create(req.body);
       res.json({ success: true, data: updated });
     }
   },
   notificationCtrl: {
     getAll: async (req, res) => {
-      const notifs = StoreNotification.find();
+      const notifs = await StoreNotification.find();
       res.json({ success: true, count: notifs.length, data: notifs });
     },
     markRead: async (req, res) => {
-      const notif = StoreNotification.findByIdAndUpdate(req.params.id, { isRead: true });
+      const notif = await StoreNotification.findByIdAndUpdate(req.params.id, { isRead: true });
       res.json({ success: true, data: notif });
     }
   }

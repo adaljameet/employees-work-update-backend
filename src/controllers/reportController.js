@@ -13,13 +13,15 @@ exports.getDashboardStats = async (req, res) => {
     const employeeId = req.user.employeeId;
     const todayStr = new Date().toISOString().split('T')[0];
 
-    const employees = StoreEmployee.find();
-    const users = StoreUser.find();
-    const attendance = StoreAttendance.find({ date: todayStr });
-    const tasks = StoreTask.find();
-    const leaves = StoreLeaveRequest.find();
-    const workUpdates = StoreWorkUpdate.find();
-    const workCounts = StoreWorkCount.find();
+    const [employees, users, attendance, tasks, leaves, workUpdates, workCounts] = await Promise.all([
+      StoreEmployee.find(),
+      StoreUser.find(),
+      StoreAttendance.find({ date: todayStr }),
+      StoreTask.find(),
+      StoreLeaveRequest.find(),
+      StoreWorkUpdate.find(),
+      StoreWorkCount.find()
+    ]);
 
     if (role === 'Admin') {
       // 1. ADMIN DASHBOARD STATS (Total, Active, Inactive, Present, Absent, etc.)
@@ -94,7 +96,7 @@ exports.getDashboardStats = async (req, res) => {
       });
     } else {
       // 2. EMPLOYEE DASHBOARD STATS (Strictly personal data)
-      const myAllAttendance = StoreAttendance.find({ employee: employeeId });
+      const myAllAttendance = await StoreAttendance.find({ employee: employeeId });
       const todayAllAttendance = myAllAttendance.filter(a => a.date === todayStr);
       const activeSession = myAllAttendance.find(a => a.checkIn && !a.checkOut);
       const latestSession = activeSession || (todayAllAttendance.length > 0 ? todayAllAttendance[todayAllAttendance.length - 1] : null);
@@ -125,12 +127,12 @@ exports.getDashboardStats = async (req, res) => {
         });
       }
 
-      const setting = StoreSetting.findOne();
+      const setting = await StoreSetting.findOne();
       const dailyHours = setting && Number(setting.workHoursPerDay) > 0 ? Number(setting.workHoursPerDay) : 6;
       const workingHoursSummary = calculateWorkingHoursSummary(attendanceForSummary, dailyHours);
 
       // Dynamic synchronization with Admin configured Leave Quotas (StoreLeavePolicy)
-      const configuredPolicies = StoreLeavePolicy.find().filter(p => ALLOWED_LEAVE_TYPES.includes(p.leaveType));
+      const configuredPolicies = (await StoreLeavePolicy.find()).filter(p => ALLOWED_LEAVE_TYPES.includes(p.leaveType));
       const policyMap = {
         'Sick Leave': 10,
         'Unpaid Leave': 30,
@@ -140,20 +142,21 @@ exports.getDashboardStats = async (req, res) => {
         if (p.daysPerYear !== undefined) policyMap[p.leaveType] = p.daysPerYear;
       });
 
-      const myLeaveBal = StoreLeaveBalance.findOne({ employee: employeeId });
+      const myLeaveBal = await StoreLeaveBalance.findOne({ employee: employeeId });
       const currentBalances = myLeaveBal?.balances || [];
 
       // Calculate dynamic leave balances strictly for the 3 allowed categories (Sick, Unpaid, Emergency)
-      const sanitizedLeaveBalances = ALLOWED_LEAVE_TYPES.map(leaveType => {
+      const sanitizedLeaveBalances = await Promise.all(ALLOWED_LEAVE_TYPES.map(async leaveType => {
         const found = currentBalances.find(b => b.leaveType === leaveType);
         const total = policyMap[leaveType] !== undefined ? policyMap[leaveType] : 10;
 
         let used = found ? (found.used || 0) : 0;
-        const approvedCount = StoreLeaveRequest.find({
+        const approvedRequests = await StoreLeaveRequest.find({
           employee: employeeId,
           leaveType,
           status: 'Approved'
-        }).reduce((acc, req) => acc + (Number(req.totalDays) || 0), 0);
+        });
+        const approvedCount = approvedRequests.reduce((acc, req) => acc + (Number(req.totalDays) || 0), 0);
         if (approvedCount > used) {
           used = approvedCount;
         }
@@ -165,9 +168,9 @@ exports.getDashboardStats = async (req, res) => {
           used,
           available
         };
-      });
+      }));
 
-      const myNotifs = StoreNotification.find();
+      const myNotifs = await StoreNotification.find();
 
       const assignedTasks = myTasks.length;
       const completedTasks = myTasks.filter(t => t.status === 'Approved / Completed').length;

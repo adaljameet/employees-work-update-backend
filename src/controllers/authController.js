@@ -56,7 +56,7 @@ exports.adminLogin = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide Email/Username and Password' });
     }
 
-    const user = StoreUser.findOne({ email: loginId }) || StoreUser.findOne({ username: loginId });
+    const user = await StoreUser.findOne({ email: loginId }) || await StoreUser.findOne({ username: loginId });
     if (!user) {
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
@@ -74,7 +74,7 @@ exports.adminLogin = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid credentials' });
     }
 
-    const employee = user.employeeId ? StoreEmployee.findById(user.employeeId) : null;
+    const employee = user.employeeId ? await StoreEmployee.findById(user.employeeId) : null;
 
     const token = jwt.sign(
       { id: user._id, username: user.username, email: user.email, role: 'Admin', employeeId: user.employeeId },
@@ -82,7 +82,7 @@ exports.adminLogin = async (req, res) => {
       { expiresIn: '7d' }
     );
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'ADMIN_LOGIN',
       performedBy: user.username || user.email,
       role: 'Admin',
@@ -162,17 +162,17 @@ exports.employeeRegister = async (req, res) => {
     const emailLower = email.toLowerCase().trim();
 
     // Check Unique Employee Code
-    if (StoreEmployee.findOne({ employeeCode: codeUpper })) {
+    if (await StoreEmployee.findOne({ employeeCode: codeUpper })) {
       return res.status(400).json({ success: false, message: 'Employee Code is already registered' });
     }
 
     // Check Unique Email
-    if (StoreUser.findOne({ email: emailLower }) || StoreEmployee.findOne({ email: emailLower })) {
+    if (await StoreUser.findOne({ email: emailLower }) || await StoreEmployee.findOne({ email: emailLower })) {
       return res.status(400).json({ success: false, message: 'Email address is already registered' });
     }
 
     // Check Unique Username
-    if (StoreUser.findOne({ username: usernameClean }) || StoreEmployee.findOne({ username: usernameClean })) {
+    if (await StoreUser.findOne({ username: usernameClean }) || await StoreEmployee.findOne({ username: usernameClean })) {
       return res.status(400).json({ success: false, message: 'Username is already taken' });
     }
 
@@ -181,7 +181,7 @@ exports.employeeRegister = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, salt);
 
     // Create Employee Record in MongoDB / Store
-    const employee = StoreEmployee.create({
+    const employee = await StoreEmployee.create({
       employeeCode: codeUpper,
       firstName: firstName.trim(),
       lastName: lastName.trim(),
@@ -198,7 +198,7 @@ exports.employeeRegister = async (req, res) => {
     });
 
     // Create Associated User Record in MongoDB / Store
-    const user = StoreUser.create({
+    const user = await StoreUser.create({
       username: usernameClean,
       email: emailLower,
       password: hashedPassword,
@@ -208,10 +208,10 @@ exports.employeeRegister = async (req, res) => {
     });
 
     // Update Employee with User ID reference
-    StoreEmployee.findByIdAndUpdate(employee._id, { userId: user._id });
+    await StoreEmployee.findByIdAndUpdate(employee._id, { userId: user._id });
 
     // Fetch Admin configured quotas for the 3 allowed categories
-    const activePolicies = StoreLeavePolicy.find().filter(p => ALLOWED_LEAVE_TYPES.includes(p.leaveType));
+    const activePolicies = (await StoreLeavePolicy.find()).filter(p => ALLOWED_LEAVE_TYPES.includes(p.leaveType));
     const policyMap = {
       'Sick Leave': 10,
       'Unpaid Leave': 30,
@@ -222,7 +222,7 @@ exports.employeeRegister = async (req, res) => {
     });
 
     // Initialize Default Leave Balances for newly registered employee
-    StoreLeaveBalance.create({
+    await StoreLeaveBalance.create({
       employee: employee._id,
       employeeName: `${employee.firstName} ${employee.lastName}`,
       year: new Date().getFullYear(),
@@ -234,7 +234,7 @@ exports.employeeRegister = async (req, res) => {
     });
 
     // Security Audit Log
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'EMPLOYEE_REGISTRATION',
       performedBy: usernameClean,
       role: 'Employee',
@@ -268,7 +268,7 @@ exports.employeeLogin = async (req, res) => {
     }
 
     const usernameClean = username.toLowerCase().trim();
-    const user = StoreUser.findOne({ username: usernameClean }) || StoreUser.findOne({ email: usernameClean });
+    const user = await StoreUser.findOne({ username: usernameClean }) || await StoreUser.findOne({ email: usernameClean });
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'Invalid Username or Password' });
@@ -287,7 +287,7 @@ exports.employeeLogin = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid Username or Password' });
     }
 
-    const employee = user.employeeId ? StoreEmployee.findById(user.employeeId) : null;
+    const employee = user.employeeId ? await StoreEmployee.findById(user.employeeId) : null;
     if (employee && employee.employeeStatus === 'Terminated') {
       return res.status(403).json({ success: false, message: 'Account is deactivated. Contact Administrator.' });
     }
@@ -298,7 +298,7 @@ exports.employeeLogin = async (req, res) => {
       { expiresIn: '7d' }
     );
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'EMPLOYEE_LOGIN',
       performedBy: user.username,
       role: 'Employee',
@@ -332,12 +332,12 @@ exports.adminResetPassword = async (req, res) => {
     const { employeeId } = req.params;
     const { newPassword, isTemporary } = req.body;
 
-    const employee = StoreEmployee.findById(employeeId);
+    const employee = await StoreEmployee.findById(employeeId);
     if (!employee) {
       return res.status(404).json({ success: false, message: 'Employee not found' });
     }
 
-    const user = StoreUser.findOne({ employeeId: employee._id }) || StoreUser.findOne({ email: employee.email });
+    const user = await StoreUser.findOne({ employeeId: employee._id }) || await StoreUser.findOne({ email: employee.email });
     if (!user) {
       return res.status(404).json({ success: false, message: 'User account for this employee not found' });
     }
@@ -362,14 +362,14 @@ exports.adminResetPassword = async (req, res) => {
     const hashedPassword = await bcrypt.hash(passwordToSet, salt);
 
     // Update password and set temporary flag if generated
-    StoreUser.findByIdAndUpdate(user._id, {
+    await StoreUser.findByIdAndUpdate(user._id, {
       password: hashedPassword,
       mustChangePassword: !!generatedTemporary,
       isTemporaryPassword: !!generatedTemporary,
       passwordLastChanged: new Date().toISOString()
     });
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: generatedTemporary ? 'ADMIN_SET_TEMP_PASSWORD' : 'ADMIN_RESET_PASSWORD',
       performedBy: req.user.username || req.user.email,
       role: 'Admin',
@@ -399,7 +399,7 @@ exports.employeeChangePassword = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Current password and new password are required' });
     }
 
-    const user = StoreUser.findById(req.user._id);
+    const user = await StoreUser.findById(req.user._id);
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
@@ -420,14 +420,14 @@ exports.employeeChangePassword = async (req, res) => {
     const hashedPassword = await bcrypt.hash(newPassword, salt);
 
     // Update password and clear temporary flags upon employee self-change
-    StoreUser.findByIdAndUpdate(user._id, {
+    await StoreUser.findByIdAndUpdate(user._id, {
       password: hashedPassword,
       mustChangePassword: false,
       isTemporaryPassword: false,
       passwordLastChanged: new Date().toISOString()
     });
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'EMPLOYEE_CHANGE_PASSWORD',
       performedBy: user.username,
       role: user.role,
@@ -445,11 +445,11 @@ exports.employeeChangePassword = async (req, res) => {
 // 6. GET CURRENT AUTHENTICATED USER (/auth/me)
 exports.getMe = async (req, res) => {
   try {
-    const user = StoreUser.findById(req.user._id);
+    const user = await StoreUser.findById(req.user._id);
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
-    const employee = user.employeeId ? StoreEmployee.findById(user.employeeId) : null;
+    const employee = user.employeeId ? await StoreEmployee.findById(user.employeeId) : null;
     res.json({
       success: true,
       user: {

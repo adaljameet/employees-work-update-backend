@@ -31,7 +31,7 @@ function getWeekRange(weekStr) {
 exports.getEmployees = async (req, res) => {
   try {
     const { department, designation, status, search, week, month, dateFrom, dateTo, fromDate, toDate } = req.query;
-    let employees = StoreEmployee.find();
+    let employees = await StoreEmployee.find();
 
     if (department) {
       employees = employees.filter(e => e.departmentName === department);
@@ -88,8 +88,8 @@ exports.getEmployees = async (req, res) => {
     }
 
     // Attach account status and password status from User collection for completeness
-    const enrichedEmployees = employees.map(emp => {
-      const user = StoreUser.findOne({ employeeId: emp._id }) || StoreUser.findOne({ email: emp.email });
+    const enrichedEmployees = await Promise.all(employees.map(async emp => {
+      const user = await StoreUser.findOne({ employeeId: emp._id }) || await StoreUser.findOne({ email: emp.email });
       return {
         ...emp,
         accountStatus: user ? (user.isActive ? 'Active' : 'Inactive') : emp.employeeStatus,
@@ -101,7 +101,7 @@ exports.getEmployees = async (req, res) => {
           : 'Not Provisioned',
         passwordLastChanged: user?.passwordLastChanged || null
       };
-    });
+    }));
 
     res.json({ success: true, count: enrichedEmployees.length, data: enrichedEmployees });
   } catch (err) {
@@ -111,7 +111,7 @@ exports.getEmployees = async (req, res) => {
 
 exports.getEmployeeById = async (req, res) => {
   try {
-    const employee = StoreEmployee.findById(req.params.id);
+    const employee = await StoreEmployee.findById(req.params.id);
     if (!employee) {
       return res.status(404).json({ success: false, message: 'Employee not found' });
     }
@@ -143,14 +143,14 @@ exports.createEmployee = async (req, res) => {
     const emailLower = email.toLowerCase().trim();
     const usernameClean = (username || emailLower.split('@')[0]).toLowerCase().trim();
 
-    if (StoreEmployee.findOne({ employeeCode: codeUpper })) {
+    if (await StoreEmployee.findOne({ employeeCode: codeUpper })) {
       return res.status(400).json({ success: false, message: 'Employee code already exists' });
     }
-    if (StoreEmployee.findOne({ email: emailLower }) || StoreUser.findOne({ email: emailLower })) {
+    if (await StoreEmployee.findOne({ email: emailLower }) || await StoreUser.findOne({ email: emailLower })) {
       return res.status(400).json({ success: false, message: 'Employee email already exists' });
     }
 
-    const employee = StoreEmployee.create({
+    const employee = await StoreEmployee.create({
       ...req.body,
       employeeCode: codeUpper,
       email: emailLower,
@@ -164,7 +164,7 @@ exports.createEmployee = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    const user = StoreUser.create({
+    const user = await StoreUser.create({
       username: usernameClean,
       email: emailLower,
       password: hashedPassword,
@@ -173,9 +173,9 @@ exports.createEmployee = async (req, res) => {
       isActive: true
     });
 
-    StoreEmployee.findByIdAndUpdate(employee._id, { userId: user._id });
+    await StoreEmployee.findByIdAndUpdate(employee._id, { userId: user._id });
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'ADMIN_CREATE_EMPLOYEE',
       performedBy: req.user ? req.user.username || req.user.email : 'Admin',
       role: 'Admin',
@@ -191,7 +191,7 @@ exports.createEmployee = async (req, res) => {
 
 exports.updateEmployee = async (req, res) => {
   try {
-    const employee = StoreEmployee.findById(req.params.id);
+    const employee = await StoreEmployee.findById(req.params.id);
     if (!employee) {
       return res.status(404).json({ success: false, message: 'Employee not found' });
     }
@@ -206,14 +206,14 @@ exports.updateEmployee = async (req, res) => {
         address: req.body.address || employee.address,
         emergencyContact: req.body.emergencyContact || employee.emergencyContact
       };
-      const updated = StoreEmployee.findByIdAndUpdate(req.params.id, allowedUpdates);
+      const updated = await StoreEmployee.findByIdAndUpdate(req.params.id, allowedUpdates);
       return res.json({ success: true, data: updated });
     }
 
     // Admin can update all fields except credentials
-    const updated = StoreEmployee.findByIdAndUpdate(req.params.id, req.body);
+    const updated = await StoreEmployee.findByIdAndUpdate(req.params.id, req.body);
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'UPDATE_EMPLOYEE',
       performedBy: req.user.username || req.user.email,
       role: 'Admin',
@@ -231,7 +231,7 @@ exports.updateEmployee = async (req, res) => {
 exports.toggleEmployeeStatus = async (req, res) => {
   try {
     const { status, isActive } = req.body;
-    const employee = StoreEmployee.findById(req.params.id);
+    const employee = await StoreEmployee.findById(req.params.id);
     if (!employee) {
       return res.status(404).json({ success: false, message: 'Employee not found' });
     }
@@ -240,15 +240,15 @@ exports.toggleEmployeeStatus = async (req, res) => {
     const newActiveState = newStatus === 'Active';
 
     // Update Employee
-    StoreEmployee.findByIdAndUpdate(req.params.id, { employeeStatus: newStatus });
+    await StoreEmployee.findByIdAndUpdate(req.params.id, { employeeStatus: newStatus });
 
     // Update User account
-    const user = StoreUser.findOne({ employeeId: employee._id }) || StoreUser.findOne({ email: employee.email });
+    const user = await StoreUser.findOne({ employeeId: employee._id }) || await StoreUser.findOne({ email: employee.email });
     if (user) {
-      StoreUser.findByIdAndUpdate(user._id, { isActive: newActiveState });
+      await StoreUser.findByIdAndUpdate(user._id, { isActive: newActiveState });
     }
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: newActiveState ? 'ACTIVATE_EMPLOYEE' : 'DEACTIVATE_EMPLOYEE',
       performedBy: req.user.username || req.user.email,
       role: 'Admin',
@@ -265,20 +265,20 @@ exports.toggleEmployeeStatus = async (req, res) => {
 // DELETE /api/v1/employees/:id (Safe Soft Delete preserving referential integrity and history)
 exports.deleteEmployee = async (req, res) => {
   try {
-    const employee = StoreEmployee.findById(req.params.id);
+    const employee = await StoreEmployee.findById(req.params.id);
     if (!employee) {
       return res.status(404).json({ success: false, message: 'Employee not found' });
     }
 
     // Safe deletion preserves historical records by setting status to Terminated & deactivating user
-    StoreEmployee.findByIdAndUpdate(req.params.id, { employeeStatus: 'Terminated' });
+    await StoreEmployee.findByIdAndUpdate(req.params.id, { employeeStatus: 'Terminated' });
 
-    const user = StoreUser.findOne({ employeeId: employee._id }) || StoreUser.findOne({ email: employee.email });
+    const user = await StoreUser.findOne({ employeeId: employee._id }) || await StoreUser.findOne({ email: employee.email });
     if (user) {
-      StoreUser.findByIdAndUpdate(user._id, { isActive: false });
+      await StoreUser.findByIdAndUpdate(user._id, { isActive: false });
     }
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'SAFE_DELETE_EMPLOYEE',
       performedBy: req.user.username || req.user.email,
       role: 'Admin',

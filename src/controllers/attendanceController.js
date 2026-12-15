@@ -12,7 +12,7 @@ const {
 exports.getAttendance = async (req, res) => {
   try {
     const { date, employeeId, department, fromDate, toDate, dateFrom, dateTo } = req.query;
-    let list = StoreAttendance.find();
+    let list = await StoreAttendance.find();
 
     const dateValidation = validateDateParams(fromDate || dateFrom, toDate || dateTo);
     if (!dateValidation.valid) {
@@ -46,7 +46,7 @@ exports.getAttendance = async (req, res) => {
     }
 
     // Standard daily working hours rule: fixed 6 hours per completed working day (configurable in settings)
-    const setting = StoreSetting.findOne();
+    const setting = await StoreSetting.findOne();
     const dailyHours = setting && Number(setting.workHoursPerDay) > 0 ? Number(setting.workHoursPerDay) : 6;
 
     const workingHoursSummary = calculateWorkingHoursSummary(list, dailyHours);
@@ -54,7 +54,7 @@ exports.getAttendance = async (req, res) => {
     // For Admin: Calculate independent employee-wise working hours summary
     let employeeSummaries;
     if (req.user.role === 'Admin') {
-      const allEmployees = StoreEmployee.find();
+      const allEmployees = await StoreEmployee.find();
       const targetEmployees = employeeId 
         ? allEmployees.filter(e => e._id === employeeId) 
         : allEmployees;
@@ -83,7 +83,7 @@ exports.checkIn = async (req, res) => {
     const todayStr = new Date().toISOString().split('T')[0];
 
     // Check if employee already has an ACTIVE attendance session (checkIn exists, checkOut is null)
-    const allSessions = StoreAttendance.find({ employee: employeeId });
+    const allSessions = await StoreAttendance.find({ employee: employeeId });
     const activeSession = allSessions.find(a => a.checkIn && !a.checkOut);
 
     if (activeSession) {
@@ -98,7 +98,7 @@ exports.checkIn = async (req, res) => {
     const minutes = now.getMinutes();
     const isLate = hours > 9 || (hours === 9 && minutes > 15);
 
-    const employee = StoreEmployee.findById(employeeId);
+    const employee = await StoreEmployee.findById(employeeId);
 
     let locationData = req.body.location || null;
     if (typeof locationData === 'string') {
@@ -113,7 +113,7 @@ exports.checkIn = async (req, res) => {
       address: locationData.address || `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`
     } : null;
 
-    const record = StoreAttendance.create({
+    const record = await StoreAttendance.create({
       employee: employeeId,
       employeeCode: employee ? employee.employeeCode : 'N/A',
       employeeName: employee ? `${employee.firstName} ${employee.lastName}` : 'N/A',
@@ -126,7 +126,7 @@ exports.checkIn = async (req, res) => {
       location: parsedLocation
     });
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'CLOCK_IN',
       performedBy: req.user.username || req.user.email,
       role: req.user.role,
@@ -149,7 +149,7 @@ exports.checkOut = async (req, res) => {
     }
 
     // Locate the active session (checkIn exists, checkOut is null)
-    const allSessions = StoreAttendance.find({ employee: employeeId });
+    const allSessions = await StoreAttendance.find({ employee: employeeId });
     const activeSession = allSessions.slice().reverse().find(a => a.checkIn && !a.checkOut);
 
     if (!activeSession) {
@@ -179,7 +179,7 @@ exports.checkOut = async (req, res) => {
       address: checkOutLocationData.address || `${Number(outLat).toFixed(5)}, ${Number(outLng).toFixed(5)}`
     } : null;
 
-    const record = StoreAttendance.findByIdAndUpdate(activeSession._id, {
+    const record = await StoreAttendance.findByIdAndUpdate(activeSession._id, {
       checkOut: now.toISOString(),
       workingHours,
       isEarlyDeparture,
@@ -187,7 +187,7 @@ exports.checkOut = async (req, res) => {
       checkOutLocation: parsedOutLocation
     });
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'CLOCK_OUT',
       performedBy: req.user.username || req.user.email,
       role: req.user.role,
@@ -209,7 +209,7 @@ exports.correctAttendance = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Reason is required for manual attendance correction' });
     }
 
-    const record = StoreAttendance.findByIdAndUpdate(attendanceId, {
+    const record = await StoreAttendance.findByIdAndUpdate(attendanceId, {
       checkIn,
       checkOut,
       status,
@@ -218,7 +218,7 @@ exports.correctAttendance = async (req, res) => {
       correctedBy: req.user.email
     });
 
-    StoreAuditLog.create({
+    await StoreAuditLog.create({
       action: 'ATTENDANCE_CORRECTION',
       performedBy: req.user.email,
       role: req.user.role,
