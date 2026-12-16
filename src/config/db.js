@@ -3,8 +3,9 @@ const { setMongoConnected } = require('../utils/dbStore');
 
 const connectDB = async () => {
   try {
+    const timeoutMs = process.env.MONGODB_URI ? 10000 : 2000;
     const conn = await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ems_db', {
-      serverSelectionTimeoutMS: 2000
+      serverSelectionTimeoutMS: timeoutMs
     });
     setMongoConnected(true);
     console.log(`[Database] MongoDB Connected: ${conn.connection.host}`);

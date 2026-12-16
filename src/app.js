@@ -24,7 +24,8 @@ app.get('/api/health', (req, res) => {
     status: 'healthy',
     timestamp: new Date().toISOString(),
     service: 'Employee Management System API v1',
-    database: getDatabaseMode()
+    database: getDatabaseMode(),
+    mongoUriConfigured: Boolean(process.env.MONGODB_URI)
   });
 });
 
